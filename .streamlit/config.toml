@@ -1,0 +1,20 @@
+# Streamlit settings for the chatbot interface.
+# Do not put passwords or API keys here; they belong in secrets.toml,
+# which is ignored by Git.
+
+[server]
+# Accept connections only from this computer, so other devices on the same
+# network cannot open the app. Remove this line to share it on a network.
+address = "localhost"
+
+[theme]
+base = "dark"
+primaryColor = "#4a7bd0"
+
+[browser]
+# Do not send usage statistics to Streamlit.
+gatherUsageStats = false
+
+[client]
+# Hide the Deploy button and developer menu, which are not part of this app.
+toolbarMode = "minimal"

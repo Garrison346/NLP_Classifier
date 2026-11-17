@@ -3,7 +3,14 @@
 import argparse
 import sys
 
-from nlp_classifier.chatbot import HELP_TEXT, ChatReply, Chatbot, load_responses
+from nlp_classifier import document_classifier
+from nlp_classifier.chatbot import (
+    HELP_TEXT,
+    ChatReply,
+    Chatbot,
+    load_responses,
+    reply_details,
+)
 from nlp_classifier.intent_classifier import MODEL_PATH, load_model
 
 
@@ -29,18 +36,7 @@ def format_reply(reply: ChatReply, debug: bool = False) -> str:
     text = f"Bot: {reply.text}"
 
     if debug:
-        prediction = reply.prediction
-        details = [prediction.intent]
-
-        if prediction.intent != prediction.top_guess:
-            details.append(f"top guess {prediction.top_guess}")
-
-        details.append(f"confidence {prediction.confidence:.2f}")
-
-        if reply.answer is not None:
-            details.append(f"answer score {reply.answer.score:.2f}")
-
-        text += f"\n     [{', '.join(details)}]"
+        text += f"\n     [{reply_details(reply)}]"
 
     return text
 
@@ -139,7 +135,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    chatbot = Chatbot(model, load_responses())
+    # The theme classifier is optional: without it, the chatbot explains how
+    # to train it when asked what a document is about.
+    try:
+        theme_model = document_classifier.load_model()
+    except FileNotFoundError:
+        theme_model = None
+
+    chatbot = Chatbot(model, load_responses(), theme_model)
 
     if args.document:
         print(f"Bot: {chatbot.load_document(args.document)}")

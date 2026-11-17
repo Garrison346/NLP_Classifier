@@ -26,7 +26,7 @@ Rather than relying entirely on pretrained language models or LLMs, this project
 | Pandas | Dataset management and manipulation |
 | Joblib | Saving and loading trained models |
 | PyPDF | PDF text extraction |
-| Streamlit | Future chatbot user interface |
+| Streamlit | Chatbot user interface |
 | uv | Python package and project management |
 
 ## Setup
@@ -55,7 +55,19 @@ Train and evaluate the intent classifier. Trained models are not stored in Git, 
 uv run python -m nlp_classifier.intent_classifier
 ```
 
-Start the command-line chatbot. Type `help` for instructions, or `exit` or `quit` to leave:
+Download the AG News dataset (about 30 MB), compare models, and train the document theme classifier. This takes about a minute and is needed for the chatbot to identify a document's theme:
+
+```bash
+uv run python -m nlp_classifier.document_classifier
+```
+
+Start the chatbot interface in your browser. Upload a PDF in the sidebar, then ask about it in the chat box:
+
+```bash
+uv run streamlit run src/nlp_classifier/app.py
+```
+
+Or start the command-line chatbot. Type `help` for instructions, or `exit` or `quit` to leave:
 
 ```bash
 uv run nlp-classifier
@@ -109,6 +121,7 @@ uv run python -m nlp_classifier.evaluate_summary data/documents/summary_key_poin
 NLP_Classifier/
 │
 ├── data/
+│   ├── datasets/               # Downloaded datasets, such as AG News, not stored in Git
 │   ├── documents/              # Local documents, not stored in Git
 │   ├── intents.json            # Intent training examples
 │   ├── intents_test.json       # Held-out test messages, never used for training
@@ -120,6 +133,7 @@ NLP_Classifier/
 ├── src/
 │   └── nlp_classifier/
 │       ├── __init__.py
+│       ├── app.py                  # Streamlit chat interface
 │       ├── main.py                 # Command-line chat
 │       ├── chatbot.py              # Reply logic
 │       ├── preprocessing.py        # Text normalization and tokenization
@@ -129,10 +143,12 @@ NLP_Classifier/
 │       ├── evaluate_qa.py          # Scores Q&A on questions with known answers
 │       ├── summarizer.py           # Extractive summaries with lead, TF-IDF, and TextRank
 │       ├── evaluate_summary.py     # Scores summaries by key-point coverage
-│       └── document_classifier.py  # Placeholder, not implemented yet
+│       └── document_classifier.py  # Document theme training, evaluation, and prediction
 │
 ├── tests/
+│   ├── test_app.py
 │   ├── test_chatbot.py
+│   ├── test_document_classifier.py
 │   ├── test_document_processor.py
 │   ├── test_document_qa.py
 │   ├── test_evaluate_qa.py
@@ -141,6 +157,9 @@ NLP_Classifier/
 │   ├── test_main.py
 │   ├── test_preprocessing.py
 │   └── test_summarizer.py
+│
+├── .streamlit/
+│   └── config.toml             # Interface settings, such as the dark theme
 │
 ├── .python-version
 ├── .gitignore
@@ -200,7 +219,7 @@ A `help` intent was removed because the chatbot is a class project rather than a
 
 `chatbot.py` turns each message into a reply without using the terminal, so a future interface can reuse it. `main.py` runs the chat in the terminal.
 
-The chatbot responds to greetings, goodbyes, and thanks, and answers questions about and summarizes a loaded PDF. Typing `help` shows instructions. It recognizes requests to classify a document, but explains that this feature is not available yet. Messages below the confidence threshold get a reply saying it did not understand.
+The chatbot responds to greetings, goodbyes, and thanks, and answers questions about and summarizes a loaded PDF. Typing `help` shows instructions. When asked what a loaded PDF is about, it identifies the document's main theme. Messages below the confidence threshold get a reply saying it did not understand.
 
 ### 5. Document Processing (Complete, Initial Version)
 
@@ -296,18 +315,65 @@ Grouping sentences into clusters with K-means, then taking one sentence from eac
 - Merged headings and table rows can still appear when they are joined to a normal sentence.
 - The evaluation covers only a few documents, so only large differences between methods are meaningful. The MMR penalty was also chosen using these key points.
 
-### 8. Planned Components
+### 8. Document Theme Classification (Complete, Initial Version)
 
-The remaining work, in planned order:
+`document_classifier.py` trains a model to identify a document's main theme: World, Sports, Business, or Science and Technology.
 
-1. Document theme classification.
-2. Streamlit user interface.
+- **Data:** the AG News dataset of news articles, with 120,000 training and 7,600 test articles, split evenly across the four themes. Each article is a headline and a short description of about 40 words.
+- **Cleaning:** removes broken HTML codes, web links, and news agency names such as "(Reuters)", which would otherwise teach the model that an agency's name signals a theme.
+- **Features:** TF-IDF on whole words, with stopwords removed and words in fewer than two articles ignored.
+- **Model:** Logistic Regression, compared against Linear SVM, Multinomial Naive Bayes, and a baseline on 10% of the training articles held back for validation.
+- **Prediction:** the whole PDF is classified as one text. The chatbot reports the most likely theme and its probability, mentions the runner-up if it is at least 20% likely, and says it is unsure if the top theme is under 50%.
 
-**Document Theme Classification**
-- Document text extraction and preprocessing.
-- TF-IDF feature extraction.
-- Supervised document classification.
-- Model evaluation and hyperparameter tuning.
+Model comparison on the validation articles:
+
+| Model | Accuracy | Macro-F1 |
+|---|---|---|
+| Logistic Regression | 91.6% | 0.916 |
+| Linear SVM | 91.4% | 0.914 |
+| Multinomial Naive Bayes | 90.8% | 0.908 |
+| Baseline (most frequent) | 25.0% | 0.100 |
+
+Logistic Regression was chosen because it gives the probabilities used for confidence. On the AG News test set, it reached 91.2% accuracy. Business and Science and Technology were confused most often, since technology companies often appear in business news.
+
+On the project's four test PDFs, every document was given the expected theme:
+
+| Document | Predicted theme |
+|---|---|
+| Financial report | Business (100%) |
+| K-means guide | Science and Technology (93%) |
+| Orca guide | Science and Technology (100%) |
+| Civil Rights essay | World (98%) |
+
+Classifying each passage and averaging the results was also tested. It chose the same themes with lower, more varied probabilities, such as 72% for the K-means guide with 18% for Sports, but whole-document classification was kept.
+
+**Dataset credit:** AG News was built from a collection of news articles gathered by Antonio Gulli, and prepared as a classification dataset in:
+
+> Zhang, X., Zhao, J., & LeCun, Y. (2015). Character-level convolutional networks for text classification. *Advances in Neural Information Processing Systems 28 (NeurIPS 2015)*.
+
+The files are downloaded from a copy published in the [`mhjabreel/CharCnn_Keras`](https://github.com/mhjabreel/CharCnn_Keras) repository on GitHub, not from the authors' original source. The dataset is for non-commercial use. It is downloaded when the classifier is trained and is not stored in this repository.
+
+**Known limitations**
+- Only four news themes are available, so documents on other subjects, such as cooking, are still given the closest one. Nature and history documents fit only loosely, under Science and Technology and World.
+- The model learned from short news articles, so very different writing may be classified less reliably. Only four real documents have been tested, and none about sports.
+- Long documents usually score close to 100%, so the runner-up and uncertain replies rarely appear, and a high score does not guarantee the theme is right.
+- Some words lead the model toward the wrong theme, such as "points", "match", and "final" toward Sports in the K-means guide.
+
+### 9. Streamlit Interface (Complete, Initial Version)
+
+`app.py` is a browser interface for the chatbot. It reuses the same `Chatbot` class as the command-line version, so answers, summaries, and themes are the same.
+
+- **Sidebar:** upload a PDF, see its name, how many pages have text, and its most likely theme. Clear Document removes the document and the conversation.
+- **Chat:** ask questions, ask for a summary, or ask what the document is about. Typing `help` shows instructions.
+- **Debug panel:** when turned on in the sidebar, each reply shows the predicted intent, its confidence, and the document answer's score.
+- **Privacy:** uploaded PDFs are processed from a temporary folder that is deleted right afterward. The app only accepts connections from your own computer, set by `address = "localhost"` in `.streamlit/config.toml`. Removing that line lets other devices on the same network open it.
+
+Each browser tab has its own document and conversation, which are lost when the page is refreshed.
+
+### 10. Possible Future Work
+
+- Test sentence embeddings from a small transformer model across question answering, summarization, and theme classification.
+- Write more evaluation questions and key points, and test more real PDFs, especially on sports and world news.
 
 ## Development Philosophy
 

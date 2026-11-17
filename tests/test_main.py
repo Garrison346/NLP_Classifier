@@ -174,6 +174,7 @@ def test_main_explains_how_to_train_when_model_is_missing(monkeypatch, capsys):
 def test_main_runs_chat_with_debug_flag(monkeypatch):
     calls = []
     monkeypatch.setattr(main_module, "load_model", lambda: None)
+    monkeypatch.setattr(main_module.document_classifier, "load_model", lambda: "themes")
     monkeypatch.setattr(
         main_module,
         "run_chat",
@@ -187,6 +188,7 @@ def test_main_runs_chat_with_debug_flag(monkeypatch):
 def test_main_loads_document_from_option(monkeypatch, capsys):
     loaded = []
     monkeypatch.setattr(main_module, "load_model", lambda: None)
+    monkeypatch.setattr(main_module.document_classifier, "load_model", lambda: None)
     monkeypatch.setattr(main_module, "run_chat", lambda chatbot, debug: None)
     monkeypatch.setattr(
         main_module.Chatbot,
@@ -197,3 +199,20 @@ def test_main_loads_document_from_option(monkeypatch, capsys):
     assert main(["--document", "notes.pdf"]) == 0
     assert loaded == ["notes.pdf"]
     assert "Bot: Loaded notes.pdf" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("available", "expected"), [(True, "themes"), (False, None)])
+def test_main_loads_theme_model_when_available(monkeypatch, available, expected):
+    chatbots = []
+
+    def load_theme_model():
+        if not available:
+            raise FileNotFoundError
+        return "themes"
+
+    monkeypatch.setattr(main_module, "load_model", lambda: None)
+    monkeypatch.setattr(main_module.document_classifier, "load_model", load_theme_model)
+    monkeypatch.setattr(main_module, "run_chat", lambda chatbot, debug: chatbots.append(chatbot))
+
+    assert main([]) == 0
+    assert chatbots[0].theme_model == expected

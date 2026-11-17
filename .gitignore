@@ -55,5 +55,8 @@ desktop.ini
 # Local documents, which may be private or copyrighted
 data/documents/
 
+# Downloaded datasets, which are recreated by the download step
+data/datasets/
+
 # Streamlit secrets
 .streamlit/secrets.toml

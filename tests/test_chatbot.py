@@ -4,17 +4,20 @@ import pytest
 
 from nlp_classifier import chatbot as chatbot_module
 from nlp_classifier.chatbot import (
-    ACTION_REPLIES,
     MISSING_NLTK_DATA_REPLY,
     NO_DOCUMENT_REPLY,
     NOT_FOUND_REPLY,
     NO_SUMMARY_REPLY,
+    NO_THEME_MODEL_REPLY,
     QUESTION_INTENT,
     SUMMARY_INTENT,
+    THEME_INTENT,
     UNKNOWN_REPLY,
     Chatbot,
+    describe_themes,
     load_responses,
 )
+from nlp_classifier.document_classifier import ThemePrediction
 from nlp_classifier.document_processor import DocumentError
 from test_document_qa import make_document
 from nlp_classifier.intent_classifier import (
@@ -74,14 +77,6 @@ def test_respond_handles_unknown_intent(monkeypatch):
     assert reply.text == UNKNOWN_REPLY
 
 
-def test_respond_says_document_classification_is_not_ready(monkeypatch):
-    intent = "classify_document"
-    reply = make_chatbot(monkeypatch, intent).respond("document request")
-
-    assert reply.text == ACTION_REPLIES[intent]
-    assert "yet" in reply.text
-
-
 def test_respond_rejects_intent_without_a_reply(monkeypatch):
     with pytest.raises(ValueError):
         make_chatbot(monkeypatch, "new_intent").respond("hello")
@@ -91,7 +86,7 @@ def test_every_project_intent_has_a_reply():
     _, labels = load_intents(INTENTS_PATH)
     responses = load_responses(INTENTS_PATH)
 
-    handled = set(responses) | set(ACTION_REPLIES) | {QUESTION_INTENT, SUMMARY_INTENT}
+    handled = set(responses) | {QUESTION_INTENT, SUMMARY_INTENT, THEME_INTENT}
 
     assert set(labels) == handled
 
@@ -239,3 +234,72 @@ def test_respond_explains_when_document_is_too_short_to_summarize(monkeypatch):
     reply = bot.respond("Summarize this")
 
     assert reply.text == NO_SUMMARY_REPLY.format(name="notes.pdf")
+
+
+# Document themes
+
+
+def themes(*pairs):
+    """Create theme predictions from (theme, probability) pairs."""
+    return [ThemePrediction(theme, probability) for theme, probability in pairs]
+
+
+def test_describe_themes_reports_confident_theme_alone():
+    predictions = themes(("Business", 0.95), ("World", 0.03), ("Sports", 0.02))
+
+    assert describe_themes(predictions) == "This document is most likely about Business (95%)."
+
+
+def test_describe_themes_mentions_likely_runner_up():
+    predictions = themes(("Business", 0.7), ("Science and Technology", 0.25), ("World", 0.05))
+
+    assert describe_themes(predictions) == (
+        "This document is most likely about Business (70%). "
+        "Next most likely: Science and Technology (25%)."
+    )
+
+
+def test_describe_themes_says_when_it_is_unsure():
+    predictions = themes(("World", 0.45), ("Business", 0.35), ("Sports", 0.2))
+
+    assert describe_themes(predictions) == (
+        "I'm not sure what this document is mainly about. My best guess is "
+        "World (45%), followed by Business (35%)."
+    )
+
+
+def make_theme_chatbot(monkeypatch, theme_model="model"):
+    """Create a chatbot with a document loaded and fixed theme predictions."""
+    monkeypatch.setattr(chatbot_module, "process_document", lambda path: ORCA_DOCUMENT)
+    monkeypatch.setattr(
+        chatbot_module,
+        "classify_document",
+        lambda model, document: themes(("Science and Technology", 0.9), ("World", 0.1)),
+    )
+    bot = make_chatbot(monkeypatch, THEME_INTENT)
+    bot.theme_model = theme_model
+    return bot
+
+
+def test_respond_describes_loaded_document_theme(monkeypatch):
+    bot = make_theme_chatbot(monkeypatch)
+    bot.load_document("orcas.pdf")
+
+    reply = bot.respond("What is this document about?")
+
+    assert reply.text == "This document is most likely about Science and Technology (90%)."
+
+
+def test_respond_asks_for_document_before_classifying(monkeypatch):
+    reply = make_theme_chatbot(monkeypatch).respond("What is this document about?")
+
+    assert reply.text == NO_DOCUMENT_REPLY
+
+
+def test_respond_explains_missing_theme_model(monkeypatch):
+    bot = make_theme_chatbot(monkeypatch, theme_model=None)
+    bot.load_document("orcas.pdf")
+
+    reply = bot.respond("What is this document about?")
+
+    assert reply.text == NO_THEME_MODEL_REPLY
