@@ -103,6 +103,12 @@ Score Q&A on a file of questions with known answers. The file format is describe
 uv run python -m nlp_classifier.evaluate_qa data/documents/qa_eval.json
 ```
 
+Add `--method bm25` to either command to use BM25 instead of TF-IDF:
+
+```bash
+uv run python -m nlp_classifier.evaluate_qa data/documents/qa_eval.json --method bm25
+```
+
 Summarize a PDF without the intent classifier. Add `--method lead`, `tfidf`, or `textrank` to choose the method:
 
 ```bash
@@ -139,7 +145,7 @@ NLP_Classifier/
 │       ├── preprocessing.py        # Text normalization and tokenization
 │       ├── intent_classifier.py    # Intent training, evaluation, and prediction
 │       ├── document_processor.py   # PDF text extraction, cleanup, and splitting
-│       ├── document_qa.py          # Question answering with TF-IDF retrieval
+│       ├── document_qa.py          # Question answering with TF-IDF or BM25 retrieval
 │       ├── evaluate_qa.py          # Scores Q&A on questions with known answers
 │       ├── summarizer.py           # Extractive summaries with lead, TF-IDF, and TextRank
 │       ├── evaluate_summary.py     # Scores summaries by key-point coverage
@@ -272,8 +278,33 @@ These settings were chosen using the same questions, which were written by the s
 
 Blending TF-IDF with averaged GloVe word vectors (100 dimensions) was tested to help match words with similar meanings, such as "another name" and "also called". It made results worse. On the held-out questions, the best blend chosen on the tuning questions answered 9 of 17 correctly and rejected 1 of 4 unanswerable questions, so it was not adopted. Averaging made most sentences about the same topic look alike, related words with opposite meanings looked similar (such as "warm" and "colder"), and higher scores overall made unanswerable questions harder to reject. Sentence embeddings, which are trained to compare whole sentences, have not been tested.
 
+**Experiment: BM25**
+
+BM25 is a ranking formula from information retrieval, available with `--method bm25`. Like TF-IDF, it gives rare words more weight. Unlike TF-IDF with cosine similarity, it adds up a score for each question word found, where repeating a word adds less and less, and longer texts are penalized. It was implemented in `document_qa.py` rather than taken from a library.
+
+- **Settings:** the common values k1 = 1.5 and b = 0.75 were used. Sixteen combinations were tried on the tuning questions, and the number with the right sentence ranked first only varied from 23 to 26 of 38, too little to choose settings from so few questions.
+- **Scores:** BM25 scores are divided by the highest score the question could reach, so they fall between 0 and 1. The not-found threshold of 0.25 was chosen on the tuning questions.
+- **Sentences:** passages and sentences are each compared with the average length of their own kind.
+
+The evaluation tool now also reports where the right sentence was ranked, ignoring the threshold, which shows whether a mistake came from finding the wrong passage or from choosing the wrong sentence:
+
+| Measure | TF-IDF, tuning | BM25, tuning | TF-IDF, held out | BM25, held out |
+|---|---|---|---|---|
+| Answer in the 3 passages searched | 37 of 38 | 37 of 38 | 17 of 17 | 17 of 17 |
+| Answer ranked first | 24 of 38 | 24 of 38 | 12 of 17 | 13 of 17 |
+| Answer in the top 3 sentences | 32 of 38 | 34 of 38 | 16 of 17 | 16 of 17 |
+| Answer in the top 5 sentences | 36 of 38 | 36 of 38 | 17 of 17 | 17 of 17 |
+| Correct answers with the threshold | 23 of 38 | 24 of 38 | 11 of 17 | 12 of 17 |
+| Wrong answers shown | 12 | 12 | 4 | 4 |
+| Unanswerable questions given no answer | 4 of 8 | 4 of 8 | 3 of 4 | 3 of 4 |
+
+BM25 answered one more question correctly in each set, which is too small a difference to be sure of, so TF-IDF remains the chatbot's method. On the tuning questions, only two questions had the right sentence ranked first by one method but not the other, one in each method's favor.
+
+Both methods find a passage containing the answer for almost every question, and the right sentence is usually in the top five, so most mistakes come from choosing between sentences rather than from retrieval. Changing how passages are retrieved is therefore unlikely to help much on its own.
+
 **Known limitations**
 - Answers come from matching words, not meaning, so a question that uses different words from the document, such as "another name" for "also called", often finds the wrong sentence.
+- The right sentence is often ranked second to fifth behind a sentence that shares the question's words, such as a heading or a related sentence on the same topic.
 - When an answer is not in the document, a sentence that shares the question's topic words can still be returned with a high score.
 - Tables have little structure after extraction, so questions about table values are unreliable.
 - Merged headings can appear at the start of an answer.
