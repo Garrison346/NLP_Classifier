@@ -328,13 +328,15 @@ Results on four documents, with 6 key points each:
 
 | Method | Orca guide | Financial report | Civil Rights essay | K-means guide | Total |
 |---|---|---|---|---|---|
-| Lead | 1 | 2 | 0 | 1 | 4 of 24 |
+| Lead | 1 | 2 | 2 | 1 | 6 of 24 |
 | TF-IDF scoring, no MMR | 2 | 1 | 2 | 1 | 6 of 24 |
 | TF-IDF scoring, MMR | 2 | 0 | 2 | 2 | 6 of 24 |
-| TextRank, no MMR | 4 | 2 | 1 | 3 | 10 of 24 |
-| **TextRank, MMR (default)** | **5** | **2** | **2** | **3** | **12 of 24** |
+| TextRank, no MMR | 4 | 2 | 2 | 2 | 10 of 24 |
+| **TextRank, MMR (default)** | **5** | **2** | **3** | **2** | **12 of 24** |
 
-TextRank with MMR covers the most key points, so it is the default. MMR removed a near-duplicate sentence from the essay's summary, where the introduction and conclusion list the same events, and from the orca guide's. Penalties of 0.2 and 0.3 both gave 12 of 24 for TextRank, while 0.7 dropped it to 7. Even the default covers only half of the key points. The key points were written after seeing the summaries, which may favor the methods' choices, and a key point only counts when a sentence covers it directly, not when an event is just named in a list.
+TextRank with MMR covers the most key points, so it is the default. MMR removed a near-duplicate sentence from the essay's summary, where the introduction and conclusion list the same events, and from the orca guide's. Penalties of 0.2 and 0.3 both gave 12 of 24 for TextRank, while 0.7 dropped it to 11. Even the default covers only half of the key points. The key points for the orca guide and financial report were written after seeing the summaries, which may favor the methods' choices, and a key point only counts when a sentence covers it directly, not when an event is just named in a list.
+
+The key points for the Civil Rights essay and K-means guide were later lost and rewritten in December 2026, drafted with an AI assistant from the document text. The table above uses the rewritten key points. TextRank with MMR still covered 12 of 24 and still scored highest, while TF-IDF scoring now only ties the lead baseline at 6 of 24, down from beating it 6 to 4. The scores of individual documents also changed, so per-document differences between methods should not be read too closely. The clustering experiment below was scored with the original key points.
 
 **Experiment: clustering sentences with K-means**
 
